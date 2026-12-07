@@ -236,6 +236,20 @@ test('portal integration', async (t) => {
     await c.send('post', `/api/portal/groups/${lockedId}/unlock`).send({ secret: '1357' }).expect(200);
   });
 
+  await t.test('concurrent wrong PINs cannot bypass the attempt limit', async () => {
+    const c = await client();
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        c.send('post', `/api/portal/groups/${lockedId}/unlock`).send({ secret: '9999' })
+      )
+    );
+    const statuses = results.map((r) => r.status);
+    assert.ok(statuses.every((s) => s === 401 || s === 429), statuses.join(','));
+    assert.ok(statuses.filter((s) => s === 401).length <= 4, statuses.join(','));
+    await c.send('post', `/api/portal/groups/${lockedId}/unlock`).send({ secret: '1357' }).expect(429);
+    await pool.query('UPDATE app_groups SET failed_attempts = 0, locked_until = NULL WHERE id = ?', [lockedId]);
+  });
+
   await t.test('settings are validated and require_login gates the portal', async () => {
     const a = await admin();
     await a.send('put', '/api/admin/settings').send({ accentColor: 'red' }).expect(400);

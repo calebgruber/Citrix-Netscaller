@@ -58,6 +58,15 @@
     return (state.data && state.data.groups) || [];
   }
 
+  /** Updates the group in the *current* data (the view may have been built from an older copy, e.g. the cache). */
+  function setGroupState(id, unlocked, apps) {
+    const g = groups().find((x) => x.id === id);
+    if (!g) return;
+    g.unlocked = unlocked;
+    g.apps = apps;
+    render();
+  }
+
   function pickActive() {
     const gs = groups();
     const fromHash = /^#g(\d+)$/.exec(window.location.hash);
@@ -168,9 +177,7 @@
           msg.textContent = '';
           try {
             const res = await api('POST', `/api/portal/groups/${group.id}/unlock`, { secret: input.value });
-            group.unlocked = true;
-            group.apps = res.apps;
-            render();
+            setGroupState(group.id, true, res.apps);
           } catch (err) {
             msg.textContent = err.message;
             form.classList.remove('shake');
@@ -211,9 +218,7 @@
               type: 'button',
               onclick: async () => {
                 await api('POST', `/api/portal/groups/${group.id}/lock`).catch(() => {});
-                group.unlocked = false;
-                group.apps = null;
-                render();
+                setGroupState(group.id, false, null);
               },
             },
             icon('lock'),

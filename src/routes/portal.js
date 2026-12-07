@@ -98,30 +98,46 @@ function portalRouter({ pool, unlockLimiter }) {
     if (!Number.isInteger(id) || typeof secret !== 'string' || !secret || secret.length > 128) {
       return res.status(400).json({ error: 'A PIN or passcode is required.' });
     }
-    const [[group]] = await pool.query(
-      'SELECT id, is_locked, pin_hash, failed_attempts, locked_until, locked_until > NOW() AS in_lockout, ' +
-        'TIMESTAMPDIFF(SECOND, NOW(), locked_until) AS lockout_seconds FROM app_groups WHERE id = ?',
-      [id]
-    );
+    const [[group]] = await pool.query('SELECT id, is_locked, pin_hash FROM app_groups WHERE id = ?', [id]);
     if (!group) return res.status(404).json({ error: 'Group not found.' });
     if (!group.is_locked) return res.json({ ok: true, apps: (await loadAppsByGroup(pool, [id])).get(id) });
-    if (group.in_lockout) {
-      const retryAfter = Math.max(1, Number(group.lockout_seconds) || 1);
+
+    // Atomically reserve an attempt *before* the (slow) hash comparison so concurrent guesses
+    // can never exceed MAX_FAILED_ATTEMPTS per lockout window.
+    const [reserved] = await pool.query(
+      'UPDATE app_groups SET failed_attempts = failed_attempts + 1 ' +
+        'WHERE id = ? AND failed_attempts < ? AND (locked_until IS NULL OR locked_until <= NOW())',
+      [id, MAX_FAILED_ATTEMPTS]
+    );
+    if (reserved.affectedRows !== 1) {
+      // Attempts exhausted: make sure a lockout window is in place, then report it.
+      await pool.query(
+        'UPDATE app_groups SET failed_attempts = 0, locked_until = NOW() + INTERVAL ? MINUTE ' +
+          'WHERE id = ? AND (locked_until IS NULL OR locked_until <= NOW())',
+        [LOCKOUT_MINUTES, id]
+      );
+      const [[lock]] = await pool.query(
+        'SELECT GREATEST(1, TIMESTAMPDIFF(SECOND, NOW(), locked_until)) AS seconds FROM app_groups WHERE id = ?',
+        [id]
+      );
+      const retryAfter = Math.max(1, Number(lock && lock.seconds) || 1);
       res.set('Retry-After', String(retryAfter));
       return res.status(429).json({ error: `Too many attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).` });
     }
+
     const ok = group.pin_hash ? await bcrypt.compare(secret, group.pin_hash) : false;
     if (!ok) {
-      const attempts = group.failed_attempts + 1;
-      if (attempts >= MAX_FAILED_ATTEMPTS) {
-        await pool.query(
-          'UPDATE app_groups SET failed_attempts = 0, locked_until = NOW() + INTERVAL ? MINUTE WHERE id = ?',
-          [LOCKOUT_MINUTES, id]
-        );
+      const [locked] = await pool.query(
+        'UPDATE app_groups SET failed_attempts = 0, locked_until = NOW() + INTERVAL ? MINUTE ' +
+          'WHERE id = ? AND failed_attempts >= ?',
+        [LOCKOUT_MINUTES, id, MAX_FAILED_ATTEMPTS]
+      );
+      if (locked.affectedRows) {
         return res.status(429).json({ error: `Too many attempts. Group locked for ${LOCKOUT_MINUTES} minutes.` });
       }
-      await pool.query('UPDATE app_groups SET failed_attempts = ? WHERE id = ?', [attempts, id]);
-      return res.status(401).json({ error: 'Incorrect PIN or passcode.', attemptsLeft: MAX_FAILED_ATTEMPTS - attempts });
+      const [[row]] = await pool.query('SELECT failed_attempts FROM app_groups WHERE id = ?', [id]);
+      const attemptsLeft = Math.max(0, MAX_FAILED_ATTEMPTS - (row ? row.failed_attempts : MAX_FAILED_ATTEMPTS));
+      return res.status(401).json({ error: 'Incorrect PIN or passcode.', attemptsLeft });
     }
     await pool.query('UPDATE app_groups SET failed_attempts = 0, locked_until = NULL WHERE id = ?', [id]);
     req.session.unlocked = req.session.unlocked || {};

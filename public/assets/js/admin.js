@@ -236,6 +236,8 @@
         if (over) over.classList.remove('drop-target');
         const target = over && state.groups.find((g) => g.id === Number(over.dataset.id));
         if (!target) return;
+        // Tell dragend not to save the source list order (which still contains this app).
+        d.handled = true;
         try {
           await api('POST', '/api/admin/apps/reorder', { groupId: target.id, ids: [...target.apps.map((a) => a.id), d.id] });
           toast(`Moved to “${target.name}”`, 'success');
@@ -250,6 +252,7 @@
       state.drag = null;
       if (!d || d.list !== list) return;
       d.row.classList.remove('dragging');
+      if (d.handled) return;
       const after = orderOf(list);
       if (after.join(',') === d.before.join(',')) return;
       try {
