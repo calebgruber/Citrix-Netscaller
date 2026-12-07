@@ -6,10 +6,7 @@
 
   async function getCsrfToken(force) {
     if (!csrfToken || force) {
-      const res = await fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' });
-      const data = await res.json();
-      csrfToken = data.csrfToken;
-      return data;
+      return api('GET', '/api/auth/status');
     }
     return null;
   }
@@ -18,18 +15,29 @@
     if (token) csrfToken = token;
   }
 
-  async function api(method, url, body) {
+  function apiUrl(route, methodOverride) {
+    const [path, query] = route.split('?', 2);
+    const params = new URLSearchParams(query || '');
+    params.set('route', path);
+    if (methodOverride) params.set('_method', methodOverride);
+    return `api.php?${params}`;
+  }
+
+  async function api(method, route, body) {
     const opts = { method, credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' };
     if (method !== 'GET') {
       if (!csrfToken) await getCsrfToken();
       opts.headers['X-CSRF-Token'] = csrfToken;
     }
-    if (body instanceof FormData) opts.body = body;
+    if (body instanceof FormData) {
+      opts.body = body;
+      if (method === 'PUT') opts.method = 'POST';
+    }
     else if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
-    const res = await fetch(url, opts);
+    const res = await fetch(apiUrl(route, opts.method !== method ? method : null), opts);
     let data = {};
     try {
       data = await res.json();
@@ -146,7 +154,9 @@
   function appIcon(app) {
     const wrap = h('span', { className: 'app-icon', 'aria-hidden': 'true' });
     const sources = [];
-    if (app.icon && app.icon.src) sources.push(app.icon.src);
+    if (app.icon && app.icon.src) {
+      sources.push(/^\/icons\/app\/[^/?#]+(?:\?|$)/.test(app.icon.src) ? apiUrl(app.icon.src) : app.icon.src);
+    }
     if (!app.icon || app.icon.type === 'none' || app.icon.type === 'url') {
       try {
         sources.push(new URL('/favicon.ico', app.url).toString());

@@ -2,8 +2,9 @@
 
 (function () {
   const { api, h, icon, applyTheme, appIcon } = window.Portal;
-  const CACHE_KEY = 'portal.cache.v1';
-  const TAB_KEY = 'portal.activeTab';
+  const storagePrefix = new URL('.', window.location.href).pathname;
+  const CACHE_KEY = `${storagePrefix}:portal.cache.v1`;
+  const TAB_KEY = `${storagePrefix}:portal.activeTab`;
 
   const state = { data: null, active: null, query: '', lastKey: '', lastFetch: 0 };
   const $tabs = document.getElementById('tabs');
@@ -15,24 +16,12 @@
   document.getElementById('admin-link').append(icon('gear'));
 
   // ---------- data ----------
-  function readCache() {
+  function clearOldCache() {
     try {
-      return JSON.parse(localStorage.getItem(CACHE_KEY));
+      localStorage.removeItem(CACHE_KEY);
+      localStorage.removeItem('portal.cache.v1');
     } catch {
-      return null;
-    }
-  }
-
-  /** Cache for instant start-up; apps of PIN-protected groups are never written to storage. */
-  function writeCache(data) {
-    try {
-      const safe = {
-        ...data,
-        groups: data.groups.map((g) => (g.locked ? { ...g, unlocked: false, apps: null } : g)),
-      };
-      localStorage.setItem(CACHE_KEY, JSON.stringify(safe));
-    } catch {
-      /* storage full or disabled */
+      /* storage disabled */
     }
   }
 
@@ -41,13 +30,18 @@
       const data = await api('GET', '/api/portal');
       state.data = data;
       state.lastFetch = Date.now();
-      writeCache(data);
       render();
     } catch (err) {
-      if (err.status === 401 && err.data && err.data.loginRequired) {
-        localStorage.removeItem(CACHE_KEY);
-        window.location.replace('/login?next=/');
-        return;
+      if (err.status === 401) {
+        clearOldCache();
+        state.data = null;
+        state.lastKey = '';
+        $tabs.replaceChildren();
+        $content.replaceChildren();
+        if (err.data && err.data.loginRequired) {
+          window.location.replace('login.html?next=index.html');
+          return;
+        }
       }
       if (!state.data) renderError(err.message);
     }
@@ -58,7 +52,7 @@
     return (state.data && state.data.groups) || [];
   }
 
-  /** Updates the group in the *current* data (the view may have been built from an older copy, e.g. the cache). */
+  /** Updates the group in the current data. */
   function setGroupState(id, unlocked, apps) {
     const g = groups().find((x) => x.id === id);
     if (!g) return;
@@ -148,7 +142,7 @@
       h('div', { className: 'big-ico' }, icon('apps')),
       h('h2', { text: title }),
       h('p', { text }),
-      withAdminLink ? h('a', { className: 'btn', href: '/admin' }, icon('plus'), 'Add apps') : null
+      withAdminLink ? h('a', { className: 'btn', href: 'admin.html' }, icon('plus'), 'Add apps') : null
     );
   }
 
@@ -328,10 +322,6 @@
   });
 
   // ---------- start ----------
-  const cached = readCache();
-  if (cached && Array.isArray(cached.groups)) {
-    state.data = cached;
-    render();
-  }
+  clearOldCache();
   load();
 })();

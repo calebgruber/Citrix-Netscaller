@@ -1,91 +1,57 @@
 # Apps Portal
 
-A self-hosted start page for your bookmarks and internal apps, styled after the NetScaler (Citrix Gateway) AAA
-unified portal: a dark header with group **tabs**, a grid of app tiles, and a clean log-on page. Set it as your
-browser home page and every app is one click away.
-
-## Features
-
-- **Groups as tabs**: put apps into groups. Each group is a tab, and you can drag to reorder groups and apps.
-- **Locked groups**: protect a group with a numeric **PIN** or a **passcode**. Its apps are never sent to the
-  browser until it is unlocked. Unlocks expire after a configurable time, wrong attempts are rate limited, and the
-  group is temporarily locked after 5 failures.
-- **Internal network badge**: mark an app as *requires internal network* and its tile shows a small 🔒 lock symbol.
-- **Icons**: the site's favicon is fetched automatically. An uploaded icon or icon URL always overrides it. If
-  neither is available, a coloured letter tile is shown.
-- **Opens in a new tab**: every app opens in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
-- **Fast**: the portal renders instantly from a local cache, then refreshes in the background. Type to search,
-  `/` focuses search, Enter opens the first match, and ← / → switch tabs.
-- **Customisable**: portal title, accent colour, and light/dark/system theme. You can also require a login to view
-  the portal at all.
-- **MySQL** storage with versioned **database migrations** that you can view and run from **Admin → Database**.
-- **Secure by default**: bcrypt password hashing, CSRF tokens, session fixation protection, login/unlock rate
-  limiting, a strict Content-Security-Policy, http/https-only links, and uploaded icons validated by content and
-  served sandboxed.
+A self-hosted start page for bookmarks and internal apps, with group tabs, searchable app tiles, and optional PIN- or passcode-locked groups. This version is designed for ordinary PHP/MySQL hosting such as cPanel.
 
 ## Requirements
 
-- Node.js 22.9+
-- MySQL 8.0+ (or a compatible MariaDB)
+- PHP 8.1 or later, with PDO and the PDO MySQL driver enabled
+- PHP sessions enabled by the hosting account
+- A MySQL database and database user created in cPanel
+- HTTPS for normal use
 
-## Setup
+No Node.js, shell access, rewrite rules, or command-line installation is required. The app uses direct PHP endpoints (`api.php?route=...`) and can be served from `public_html` or a subdirectory.
 
-1. Create a database and user:
+## Install on cPanel
 
-   ```sql
-   CREATE DATABASE apps_portal CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'portal'@'localhost' IDENTIFIED BY 'change-me';
-   GRANT ALL PRIVILEGES ON apps_portal.* TO 'portal'@'localhost';
-   ```
+1. In cPanel, create a MySQL database and a database user, then assign that user to the database with **all privileges**. cPanel commonly adds your account prefix to both names; use the full prefixed names in the app configuration. Keep the database password private.
+2. Confirm that the domain or subdomain uses PHP 8.1+ and that **PDO** and **pdo_mysql** are enabled. PHP sessions must also be available. cPanel's MultiPHP Manager and Select PHP Version tools, when provided by your host, are common places to check these settings.
+3. Upload the **contents** of this repository's `public/` directory into `public_html/` (or a directory beneath it). The deployment directory should contain the app's `index.html`, `login.html`, `api.php`, `backend.php`, assets, and `migrations/`. Do not upload the repository's test files or your private configuration into the web root.
+4. Copy `public/config.example.php` to `portal-config.php` **outside the web document root**. When the app files are directly in `public_html`, the default is the account directory immediately above it. If the app is in a subdirectory of `public_html`, use cPanel File Manager to copy `config-path.example.php` to `config-path.php` in the deployment directory and edit it to return the absolute path of the private config. For example, with the app in `public_html/portal` and the config directly above `public_html`, the supplied example returns `dirname(__DIR__, 2) . '/portal-config.php'`. Adjust it for your actual layout. Edit the private config with the cPanel database host, port, database name, username, and password. An optional `db_socket` can be used instead of the host and port.
+5. Set `setup_key` in the private config to a random value of at least 32 characters, generated with a password manager. Before the first app request, set `auto_migrate` to `true` so the PHP backend can apply all pending bundled SQL migrations. Alternatively, import all three files in `public/migrations/` through phpMyAdmin in numeric order.
+6. Visit the site's HTTPS URL. When there are no users, enter the configured setup key in the first-account form along with the administrator username and password. Setup is available only while the users table is empty. After the account is created, remove or blank `setup_key` in the config and set `auto_migrate` back to `false`.
+7. Sign in, open **Admin**, and configure groups and apps. Set your browser's homepage or startup page to the portal yourself through that browser's settings; the portal does not configure browser startup.
 
-2. Configure and start:
+The locator contains only a path, not credentials. The backend checks `PORTAL_CONFIG` first, then `config-path.php`, then `portal-config.php` one directory above the deployment directory. The private config must be outside the **entire** web document root; a file merely outside the app subdirectory is not sufficient and is rejected if it is still within the document root. Use the PHP config file shipped in `public/` as a template, not as the live secrets file. The database account needs enough privileges to create and update the app's schema during migrations and to read/write app data. Do not expose `portal-config.php`, its contents, or the setup key in support requests or web-accessible backups; restrict access to the config and locator in your hosting account.
 
-   ```bash
-   cp .env.example .env   # then edit DB_* settings
-   npm install
-   npm start
-   ```
+## Database migrations and backups
 
-3. Open <http://localhost:8080/login> and create your admin account (this only works while no account exists).
-   Then go to **Admin** (the ⚙ icon) to add groups and apps.
+Bundled migrations are in `public/migrations/` and are applied in numeric order when `auto_migrate` is enabled. Keep the migration files with the deployed PHP files. If you imported the SQL files manually, enabling `auto_migrate` afterward is safe: the migration SQL is idempotent, and the backend will record its migration checksums. For an existing installation, take a complete database backup before importing data or applying a migration; use cPanel's phpMyAdmin to export/import SQL when shell access is unavailable.
 
-4. Set `http://<your-server>:8080/` as your browser's home page / startup page.
+To move an existing Apps Portal database, export its tables and data from the old MySQL database, select the newly created cPanel database in phpMyAdmin, and import the SQL backup there. Update the private PHP config to point to that cPanel database, then temporarily enable `auto_migrate` and visit the site so any pending PHP migrations are applied. Existing users (including bcrypt password hashes), groups, apps, settings, and stored icons are retained when their tables are included in the backup. Do not import a backup over a database containing data you need to keep.
 
-### Database migrations
+Existing Node server-side session records are not PHP sessions and are not reused. Users must sign in again after the move; no session conversion is supported. Keep the backup until you have checked that the portal and its data work on the new host. After migration, turn `auto_migrate` off again. For future schema updates, back up first, deploy the matching migration files, enable migrations for the update, visit the site, then disable migrations again.
 
-Schema changes live in `migrations/NNN_name.sql` and are recorded in the `schema_migrations` table.
+The previous Node version could accept secrets longer than 72 bytes, including multibyte UTF-8 strings; legacy bcrypt hashes effectively compare only the first 72 bytes. Change affected passwords and group passcodes after migration. The PHP login and unlock endpoints reject inputs longer than 128 bytes, so an affected legacy secret may need to be changed on the old installation before migration. New PHP passwords and passcodes accept up to 128 **bytes**, not characters. Secrets over 72 bytes are SHA-384 prehashed and stored with a tagged bcrypt hash so all bytes matter; these hashes are not compatible with the legacy Node server. Rolling back to Node requires resetting credentials that use this format.
 
-- By default, pending migrations are applied on startup (`AUTO_MIGRATE=true`).
-- **Admin → Database** shows every migration and its status, lets you view its SQL, and has a button to run pending
-  migrations.
-- From the command line: `npm run migrate`, or `npm run migrate -- --status` to only show status.
+## Security and behavior
 
-To add a migration, create the next numbered file (for example `migrations/003_add_something.sql`). Applied
-migrations should not be edited; the admin page flags checksum mismatches.
+- **Locked groups** require the group's PIN or passcode to reveal its app list. This protects the group view in the portal; it does not secure the destination applications or replace their own authentication and authorization.
+- **Requires internal network** is a visual lock marker on an app tile. It does not detect whether the visitor is on an internal network and does not block access to the app.
+- App icons can use a provided icon URL or uploaded image. In Admin, **Re-fetch favicon** asks the server to try the target site's `/favicon.ico`; saving an app does not trigger a server-side fetch. This best-effort fetch requires PHP cURL, uses public IPv4 addresses, does not follow redirects or inspect page HTML for other icon declarations, and has 5-second and 512 KiB limits. The browser also tries `/favicon.ico` directly. If neither source works, the portal shows a fallback letter tile. Uploaded icons and explicit icon URLs take precedence over a fetched favicon. Uploaded SVGs are served with a sandboxing content security policy.
+- HTTPS is strongly recommended, especially because login and group unlock credentials are submitted to the portal. Keep secure cookies enabled on production HTTPS sites. A locked group is not a substitute for HTTPS.
+- The setup key is an installation safeguard, not a replacement for protecting the private config file and database credentials. Remove it once the first account exists.
+- As with any self-hosted web app, security also depends on the hosting account, PHP configuration, database access controls, and keeping deployed files current. Do not assume a marker or hidden portal content makes an app itself private.
 
-### Connecting to MySQL
+## Browser startup
 
-MySQL 8's default `caching_sha2_password` authentication needs a secure channel. Use one of:
+The portal cannot change browser settings. Once installed, open the portal in your browser and manually set its HTTPS address as the home page or startup page using that browser's own settings. The browser's startup behavior and policies are controlled by the user or device administrator.
 
-- `DB_SOCKET=/var/run/mysqld/mysqld.sock` when MySQL runs on the same machine
-- `DB_SSL=true` (optionally `DB_SSL_CA=/path/ca.pem`) for a remote server
-- `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true`, only on trusted networks
+## Optional integration tests
 
-### HTTPS / reverse proxy
-
-When serving through a reverse proxy with HTTPS (recommended if the portal is reachable by anyone else), set
-`TRUST_PROXY=1` and `COOKIE_SECURE=true`.
-
-## Configuration
-
-See [`.env.example`](.env.example) for every option. `SESSION_SECRET` is optional; if it is not set, a random
-secret is generated once and stored in the database.
-
-## Development
+The PHP integration tests require Python 3, PHP 8.1+ with PDO MySQL, and a disposable, **empty** MySQL database whose name contains `test`. Never use a production database. The test creates tables and data and does not remove them; use a fresh empty database for each run. Configure `PHP_TEST_DB`, `PHP_TEST_USER`, and `PHP_TEST_PASSWORD` in the environment. `PHP_TEST_HOST` and `PHP_TEST_PORT` default to `127.0.0.1` and `3306`. Then run from the repository root:
 
 ```bash
-npm test
+python3 test/php-backend.test.py
 ```
 
-The integration tests need MySQL. They use the `DB_*` settings and **drop and recreate** the database named by
-`TEST_DB_NAME` (default `apps_portal_test`). If MySQL is unreachable, they are skipped.
+These are development tests; they are not needed to install the portal on cPanel.

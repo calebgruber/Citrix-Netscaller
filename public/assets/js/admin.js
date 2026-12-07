@@ -29,7 +29,7 @@
 
   $('logout').addEventListener('click', async () => {
     await api('POST', '/api/auth/logout').catch(() => {});
-    window.location.replace('/login');
+    window.location.replace('login.html');
   });
 
   function confirmDialog(title, text, okLabel) {
@@ -45,7 +45,7 @@
   }
 
   function handleAuthError(err) {
-    if (err.status === 401) window.location.replace('/login?next=/admin');
+    if (err.status === 401) window.location.replace('login.html?next=admin.html');
   }
 
   // ---------- groups & apps ----------
@@ -611,7 +611,7 @@
 
   getCsrfToken(true).then((status) => {
     if (!status.authenticated) {
-      window.location.replace('/login?next=/admin');
+      window.location.replace('login.html?next=admin.html');
       return;
     }
     $('user-chip').textContent = status.username;
@@ -619,5 +619,9 @@
     loadSettings();
     api('GET', '/api/admin/migrations').then(renderMigrations).catch(() => {});
     showPane(window.location.hash.slice(1) || 'apps');
+  }).catch((err) => {
+    document.querySelector('.admin-main').replaceChildren(
+      h('div', { className: 'form-error', role: 'alert', text: `Unable to load login status. Check the server configuration and try again. ${err.message}` })
+    );
   });
 })();
