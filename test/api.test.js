@@ -54,7 +54,7 @@ test.before(async () => {
     config,
     sessionSecret: 'test-secret-'.repeat(4),
     faviconFetcher: null,
-    rateLimits: { login: 1000, unlock: 1000 },
+    rateLimits: { login: 1000, unlock: 1000, general: 100000 },
   });
 });
 

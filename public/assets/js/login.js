@@ -10,7 +10,7 @@
 
   const params = new URLSearchParams(window.location.search);
   // Only allow redirects to known local pages (prevents open redirects).
-  const next = ['/', '/admin'].includes(params.get('next')) ? params.get('next') : '/admin';
+  const next = params.get('next') === '/' ? '/' : '/admin';
   let setupMode = false;
 
   getCsrfToken(true).then((status) => {

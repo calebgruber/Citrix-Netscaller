@@ -64,6 +64,17 @@ function createApp({ pool, migrator, config, sessionSecret, faviconFetcher, rate
     })
   );
 
+  // Generous global limit (defense-in-depth); tighter limits apply to login and unlock.
+  app.use(
+    rateLimit({
+      windowMs: 60 * 1000,
+      limit: rateLimits.general ?? 1200,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      message: { error: 'Too many requests. Please slow down.' },
+    })
+  );
+
   app.use(express.json({ limit: '100kb' }));
   app.use(csrfProtection);
 
