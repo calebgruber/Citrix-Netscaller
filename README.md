@@ -7,23 +7,27 @@ A self-hosted start page for bookmarks and internal apps, with group tabs, searc
 - PHP 8.1 or later, with PDO and the PDO MySQL driver enabled
 - PHP sessions enabled by the hosting account
 - A MySQL database and database user created in cPanel
+- Apache with `.htaccess` overrides and `mod_rewrite` enabled for clean page URLs
 - HTTPS for normal use
 
-No Node.js, shell access, rewrite rules, or command-line installation is required. The app uses direct PHP endpoints (`api.php?route=...`) and can be served from `public_html` or a subdirectory.
+No Node.js, shell access, or command-line installation is required. The included `.htaccess` provides clean page URLs, and the app can be served from `public_html` or a subdirectory.
+Your host must allow its rewrite, authorization, directory-index, and `Options -MultiViews` directives. If `/admin` or `/login` does not work, ask your host to enable the required Apache overrides and `mod_rewrite`.
 
 ## Install on cPanel
 
 1. In cPanel, create a MySQL database and a database user, then assign that user to the database with **all privileges**. cPanel commonly adds your account prefix to both names; use the full prefixed names in the app configuration. Keep the database password private.
 2. Confirm that the domain or subdomain uses PHP 8.1+ and that **PDO** and **pdo_mysql** are enabled. PHP sessions must also be available. cPanel's MultiPHP Manager and Select PHP Version tools, when provided by your host, are common places to check these settings.
-3. Upload the **contents** of this repository's `public/` directory into `public_html/` (or a directory beneath it). The deployment directory should contain the app's `index.html`, `login.html`, `api.php`, `backend.php`, assets, and `migrations/`. Do not upload the repository's test files or your private configuration into the web root.
-4. Copy `public/config.example.php` to `portal-config.php` **outside the web document root**. When the app files are directly in `public_html`, the default is the account directory immediately above it. If the app is in a subdirectory of `public_html`, use cPanel File Manager to copy `config-path.example.php` to `config-path.php` in the deployment directory and edit it to return the absolute path of the private config. For example, with the app in `public_html/portal` and the config directly above `public_html`, the supplied example returns `dirname(__DIR__, 2) . '/portal-config.php'`. Adjust it for your actual layout. Edit the private config with the cPanel database host, port, database name, username, and password. An optional `db_socket` can be used instead of the host and port.
+3. Upload the **contents** of this repository's `public/` directory into `public_html/` (or a directory beneath it), including the hidden `.htaccess` file. In cPanel File Manager, enable **Show Hidden Files (dotfiles)** to see it. Do not upload the repository's test files.
+4. In that same directory, copy `config.example.php` to `config.php`. First check that `.htaccess` is enforced as described below, then edit `config.php` with the cPanel database host, port, database name, username, and password. An optional `db_socket` can be used instead of the host and port.
 5. Set `setup_key` in the private config to a random value of at least 32 characters, generated with a password manager. Before the first app request, set `auto_migrate` to `true` so the PHP backend can apply all pending bundled SQL migrations. Alternatively, import all three files in `public/migrations/` through phpMyAdmin in numeric order.
 6. Visit the site's HTTPS URL. When there are no users, enter the configured setup key in the first-account form along with the administrator username and password. Setup is available only while the users table is empty. After the account is created, remove or blank `setup_key` in the config and set `auto_migrate` back to `false`.
 7. Sign in, open **Admin**, and configure groups and apps. Set your browser's homepage or startup page to the portal yourself through that browser's settings; the portal does not configure browser startup.
 
-The locator contains only a path, not credentials. The backend checks `PORTAL_CONFIG` first, then `config-path.php`, then `portal-config.php` one directory above the deployment directory. The private config must be outside the **entire** web document root; a file merely outside the app subdirectory is not sufficient and is rejected if it is still within the document root. Use the PHP config file shipped in `public/` as a template, not as the live secrets file. The database account needs enough privileges to create and update the app's schema during migrations and to read/write app data. Do not expose `portal-config.php`, its contents, or the setup key in support requests or web-accessible backups; restrict access to the config and locator in your hosting account.
+The included `.htaccess` blocks direct web access to the configuration file. To verify that Apache is enforcing it, **before adding credentials**, create a temporary text file named `config.bak` containing only harmless test text in the same directory. Visit `https://your-site/config.bak` (include the portal subdirectory if applicable) and confirm the server returns **403 Forbidden**, then delete the temporary file. If it does not, do not store credentials there: ask your host to enable `.htaccess` or use a configuration file outside the web root. A check of `config.php` alone is not sufficient because PHP itself may deny the request even when `.htaccess` is ignored. Never leave configuration backups or copies containing credentials in a web-accessible directory.
 
-If setup reports that the server configuration is missing or must be outside the document root, check the file's location and, for a subdirectory installation, the path returned by `config-path.php`. For an internal server error, verify the full cPanel-prefixed database and user names, password, database host, user privileges, PHP version, and PDO MySQL extension. Check the hosting account's PHP error log or ask your host for help; do not share your credentials or setup key.
+Existing installations can keep using `PORTAL_CONFIG`, `config-path.php`, or `portal-config.php` outside the web root; these take precedence over or fall back from the local configuration. The database account needs enough privileges to create and update the app's schema during migrations and to read/write app data. Do not share the configuration contents or setup key.
+
+If setup reports that the server configuration is missing, check that `config.php` is in the same directory as `api.php`. For an internal server error, verify the full cPanel-prefixed database and user names, password, database host, user privileges, PHP version, and PDO MySQL extension. Check the hosting account's PHP error log or ask your host for help; do not share your credentials or setup key.
 
 ## Database migrations and backups
 
@@ -57,3 +61,4 @@ python3 test/php-backend.test.py
 ```
 
 These are development tests; they are not needed to install the portal on cPanel.
+For clean URL checks, `python3 test/apache-routing.test.py` exercises `.htaccess` with Apache and PHP CGI on a compatible Debian-style installation; `node test/frontend-routing.test.js` checks frontend redirects. These tools are not required on the hosting server.

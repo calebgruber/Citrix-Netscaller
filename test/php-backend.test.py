@@ -20,6 +20,11 @@ db = os.environ.get("PHP_TEST_DB", "")
 if "test" not in db.lower():
     raise SystemExit("PHP_TEST_DB must name a disposable empty database containing 'test'.")
 config = root / "test" / "php-backend.test.php"
+local_config = root / "public" / "config.php"
+locator = root / "public" / "config-path.php"
+noncanonical_config = root / "public" / "noncanonical-config.php"
+if any(path.exists() or path.is_symlink() for path in (local_config, locator, noncanonical_config)):
+    raise SystemExit("Remove generated public config files before running the integration test.")
 key = "test-only-setup-key-0123456789-abcdefgh"
 check = """$c=require $argv[1];
 $dsn='mysql:host='.$c['db_host'].';port='.$c['db_port'].';dbname='.$c['db_name'];
@@ -128,7 +133,68 @@ try:
     bcrypt = """$p='legacy-test'; $h=password_hash($p,PASSWORD_BCRYPT);
 foreach (['2a','2b','2y'] as $v) if (!password_verify($p, '$'.$v.substr($h,3))) exit(1);"""
     subprocess.run(["php", "-r", bcrypt], check=True)
+
+    server.terminate()
+    server.wait(timeout=10)
+    local_config.write_text(
+        "<?php\n"
+        "if (!defined('PORTAL_API_ENTRY')) { http_response_code(403); exit; }\n"
+        f"return require {json.dumps(str(config))};\n"
+    )
+    local_env = dict(os.environ)
+    local_env.pop("PORTAL_CONFIG", None)
+    server = subprocess.Popen(["php", "-S", f"127.0.0.1:{port}", "-t", "public"],
+                              cwd=root, env=local_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    local_status = None
+    for _ in range(50):
+        try:
+            local_status = request("GET", "/api/auth/status")
+            break
+        except urllib.error.URLError:
+            time.sleep(.1)
+    assert local_status is not None, "PHP server did not start with the local config"
+    assert not local_status["setupRequired"]
+    for path in ("/config.php", "/config.example.php"):
+        try:
+            direct_response = opener.open(f"http://127.0.0.1:{port}{path}", timeout=15)
+        except urllib.error.HTTPError as err:
+            direct_response = err
+        assert direct_response.status == 403, (path, direct_response.status)
+
+    server.terminate()
+    server.wait(timeout=10)
+    locator.write_text(f"<?php return {json.dumps(str(config))};\n")
+    server = subprocess.Popen(["php", "-S", f"127.0.0.1:{port}", "-t", "public"],
+                              cwd=root, env=local_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    locator_status = None
+    for _ in range(50):
+        try:
+            locator_status = request("GET", "/api/auth/status")
+            break
+        except urllib.error.URLError:
+            time.sleep(.1)
+    assert locator_status is not None, "PHP server did not start with the config locator"
+    assert not locator_status["setupRequired"]
+
+    server.terminate()
+    server.wait(timeout=10)
+    noncanonical_config.write_text(f"<?php return require {json.dumps(str(config))};\n")
+    locator.write_text("<?php return __DIR__.'/noncanonical-config.php';\n")
+    server = subprocess.Popen(["php", "-S", f"127.0.0.1:{port}", "-t", "public"],
+                              cwd=root, env=local_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    rejected = None
+    for _ in range(50):
+        try:
+            rejected = request("GET", "/api/auth/status", expected=503)
+            break
+        except urllib.error.URLError:
+            time.sleep(.1)
+    assert rejected is not None, "PHP server did not start with the rejected in-docroot config"
+    assert "outside the document root" in rejected["error"]
     print("PHP backend integration tests passed")
 finally:
     server.terminate()
     server.wait(timeout=10)
+    for path in (local_config, locator, noncanonical_config):
+        if path.exists() or path.is_symlink():
+            path.unlink()

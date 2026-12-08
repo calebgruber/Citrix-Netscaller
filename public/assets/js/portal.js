@@ -39,7 +39,7 @@
         $tabs.replaceChildren();
         $content.replaceChildren();
         if (err.data && err.data.loginRequired) {
-          window.location.replace('login.html?next=index.html');
+          window.location.replace('login?next=portal');
           return;
         }
       }
@@ -142,7 +142,7 @@
       h('div', { className: 'big-ico' }, icon('apps')),
       h('h2', { text: title }),
       h('p', { text }),
-      withAdminLink ? h('a', { className: 'btn', href: 'admin.html' }, icon('plus'), 'Add apps') : null
+      withAdminLink ? h('a', { className: 'btn', href: 'admin' }, icon('plus'), 'Add apps') : null
     );
   }
 

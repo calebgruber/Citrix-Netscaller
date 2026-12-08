@@ -11,7 +11,7 @@
 
   const params = new URLSearchParams(window.location.search);
   // Only allow redirects to known local pages (prevents open redirects).
-  const next = params.get('next') === 'index.html' ? 'index.html' : 'admin.html';
+  const next = ['portal', 'index.html'].includes(params.get('next')) ? './' : 'admin';
   let setupMode = false;
 
   $submit.disabled = true;
@@ -59,7 +59,7 @@
       const body = { username, password };
       if (setupMode) body.setupKey = form.setupKey.value;
       await api('POST', setupMode ? '/api/auth/setup' : '/api/auth/login', body);
-      window.location.replace(setupMode ? 'admin.html' : next);
+      window.location.replace(setupMode ? 'admin' : next);
     } catch (err) {
       $error.textContent = err.message;
       form.password.select();

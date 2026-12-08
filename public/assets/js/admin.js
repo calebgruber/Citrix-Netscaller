@@ -29,7 +29,7 @@
 
   $('logout').addEventListener('click', async () => {
     await api('POST', '/api/auth/logout').catch(() => {});
-    window.location.replace('login.html');
+    window.location.replace('login');
   });
 
   function confirmDialog(title, text, okLabel) {
@@ -45,7 +45,7 @@
   }
 
   function handleAuthError(err) {
-    if (err.status === 401) window.location.replace('login.html?next=admin.html');
+    if (err.status === 401) window.location.replace('login?next=admin');
   }
 
   // ---------- groups & apps ----------
@@ -611,7 +611,7 @@
 
   getCsrfToken(true).then((status) => {
     if (!status.authenticated) {
-      window.location.replace('login.html?next=admin.html');
+      window.location.replace('login?next=admin');
       return;
     }
     $('user-chip').textContent = status.username;

@@ -1,0 +1,25 @@
+Options -MultiViews
+DirectoryIndex index.html
+
+<FilesMatch "(?i)^\.?config(?:-path)?(?:\.php(?:[.~_-].*)?|[.~_-](?:bak|backup|old|orig|save|sw[op]|tmp|temp)(?:\..*)?|~)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+RewriteEngine On
+
+# Only redirect requests made by the browser, not internal rewrites or DirectoryIndex.
+RewriteCond %{THE_REQUEST} "\s(/(?:[^/?\s]+/)*)index\.html(?:[?\s]|$)"
+RewriteRule ^index\.html$ %1 [R=301,L,NE]
+RewriteCond %{THE_REQUEST} "\s(/(?:[^/?\s]+/)*)admin\.html(?:[?\s]|$)"
+RewriteRule ^admin\.html$ %1admin [R=301,L,NE]
+RewriteCond %{THE_REQUEST} "\s(/(?:[^/?\s]+/)*)login\.html(?:[?\s]|$)"
+RewriteRule ^login\.html$ %1login [R=301,L,NE]
+
+RewriteRule ^admin$ admin.html [L]
+RewriteRule ^login$ login.html [L]

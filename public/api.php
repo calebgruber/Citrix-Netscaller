@@ -6,12 +6,35 @@ ini_set('display_errors', '0');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 try {
+    define('PORTAL_API_ENTRY', true);
     $locator = __DIR__.'/config-path.php';
-    $configPath = getenv('PORTAL_CONFIG') ?: (is_file($locator) ? require $locator : dirname(__DIR__).'/portal-config.php');
+    $envConfig = getenv('PORTAL_CONFIG');
+    $usingLocalConfig = false;
+    if ($envConfig !== false && $envConfig !== '') {
+        $configPath = $envConfig;
+    } elseif (is_file($locator)) {
+        $configPath = require $locator;
+    } elseif (file_exists(__DIR__.'/config.php') || is_link(__DIR__.'/config.php')) {
+        $localConfig = __DIR__.'/config.php';
+        $localConfigReal = realpath($localConfig);
+        $localDirectoryReal = realpath(__DIR__);
+        if (is_link($localConfig) || !is_file($localConfig) || !$localConfigReal ||
+            !$localDirectoryReal || $localConfigReal !== $localDirectoryReal.DIRECTORY_SEPARATOR.'config.php') {
+            fail(503, 'Same-directory server configuration is invalid.');
+        }
+        $configPath = $localConfig;
+        $usingLocalConfig = true;
+    } else {
+        $configPath = dirname(__DIR__).'/portal-config.php';
+    }
     if (!is_string($configPath) || !is_file($configPath)) fail(503, 'Server configuration is missing.');
     $configReal = realpath($configPath);
     $documentRoot = realpath($_SERVER['DOCUMENT_ROOT'] ?? __DIR__);
-    if (!$configReal || !$documentRoot || $configReal === $documentRoot || str_starts_with($configReal, $documentRoot.DIRECTORY_SEPARATOR)) fail(503, 'Server configuration must be outside the document root.');
+    $insideDocumentRoot = $configReal && $documentRoot &&
+        ($configReal === $documentRoot || str_starts_with($configReal, $documentRoot.DIRECTORY_SEPARATOR));
+    $canonicalLocalConfig = realpath(__DIR__).DIRECTORY_SEPARATOR.'config.php';
+    $allowedLocalConfig = $usingLocalConfig && !is_link(__DIR__.'/config.php') && $configReal === $canonicalLocalConfig;
+    if (!$configReal || !$documentRoot || ($insideDocumentRoot && !$allowedLocalConfig)) fail(503, 'Server configuration must be outside the document root, except for the canonical config.php.');
     $config = require $configPath;
     if (!is_array($config)) fail(503, 'Server configuration is invalid.');
     $socket = $config['db_socket'] ?? '';

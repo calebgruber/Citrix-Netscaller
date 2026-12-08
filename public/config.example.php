@@ -1,5 +1,10 @@
 <?php
-// Copy outside the document root as portal-config.php, or set PORTAL_CONFIG to its path.
+if (!defined('PORTAL_API_ENTRY')) {
+    http_response_code(403);
+    exit;
+}
+
+// Copy to config.php beside api.php, or outside the document root as portal-config.php.
 return [
     'db_host' => '127.0.0.1',
     'db_port' => 3306,
