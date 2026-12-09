@@ -16,7 +16,6 @@
       <span class="brand-mark" id="brand-mark"></span>
       <span class="brand-title" id="portal-title">Apps Portal</span>
     </div>
-    <nav class="tabs" id="tabs" role="tablist" aria-label="App groups"></nav>
     <div class="actions">
       <label class="search" for="search">
         <span id="search-icon"></span>
@@ -27,6 +26,14 @@
       <a class="icon-btn" id="admin-link" href="admin" title="Manage apps &amp; settings" aria-label="Manage apps and settings"></a>
     </div>
   </header>
-  <main class="content" id="content" aria-live="polite"></main>
+  <main class="workspace">
+    <section class="welcome" aria-labelledby="welcome-heading">
+      <p class="eyebrow">APPS WORKSPACE</p>
+      <h1 id="welcome-heading">Welcome to your workspace</h1>
+      <p>All your apps, together in one place.</p>
+    </section>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="App groups"></nav>
+    <section class="content" id="content" aria-live="polite"></section>
+  </main>
 </body>
 </html>

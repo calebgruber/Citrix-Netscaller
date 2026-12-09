@@ -203,7 +203,12 @@
     const head = h(
       'div',
       { className: 'section-head' },
-      h('h1', null, group.name, h('span', { className: 'count', text: `${group.apps.length} app${group.apps.length === 1 ? '' : 's'}` })),
+      h(
+        'div',
+        { className: 'section-title' },
+        h('span', { className: 'eyebrow', text: 'QUICK ACCESS' }),
+        h('h1', null, group.name, h('span', { className: 'count', text: `${group.apps.length} app${group.apps.length === 1 ? '' : 's'}` }))
+      ),
       group.locked
         ? h(
             'button',
