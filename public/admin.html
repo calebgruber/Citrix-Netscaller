@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Admin — Apps Portal</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="stylesheet" href="assets/css/admin.css">
+  <script src="assets/js/common.js" defer></script>
+  <script src="assets/js/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar admin-bar">
+    <div class="brand">
+      <span class="brand-mark" id="brand-mark"></span>
+      <span class="brand-title"><span id="portal-title">Apps Portal</span> · Admin</span>
+    </div>
+    <div></div>
+    <div class="actions">
+      <span class="user-chip" id="user-chip"></span>
+      <a class="btn sm" href="./" id="view-portal">View portal</a>
+      <button class="icon-btn" id="logout" type="button" title="Log off" aria-label="Log off"></button>
+    </div>
+  </header>
+
+  <div class="admin-layout">
+    <nav class="side-nav" id="side-nav" aria-label="Admin sections">
+      <button type="button" data-pane="apps" class="active"><span data-icon="apps"></span>Apps &amp; groups</button>
+      <button type="button" data-pane="settings"><span data-icon="sliders"></span>Settings</button>
+      <button type="button" data-pane="account"><span data-icon="user"></span>Account</button>
+      <button type="button" data-pane="database"><span data-icon="db"></span>Database<span class="pill warn" id="pending-pill" hidden></span></button>
+    </nav>
+
+    <main class="admin-main">
+      <!-- Apps & groups -->
+      <section class="pane active" id="pane-apps">
+        <div class="pane-head">
+          <div>
+            <h1>Apps &amp; groups</h1>
+            <p class="muted">Groups appear as tabs on the portal. Drag to reorder, or drop an app onto another group to move it.</p>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>Groups</h2>
+              <button class="btn sm" type="button" id="add-group"><span data-icon="plus"></span>New group</button>
+            </div>
+            <ul class="sortable group-list" id="group-list"></ul>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2 id="apps-title">Apps</h2>
+              <button class="btn sm" type="button" id="add-app"><span data-icon="plus"></span>Add app</button>
+            </div>
+            <ul class="sortable app-list" id="app-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section class="pane" id="pane-settings">
+        <div class="pane-head"><div><h1>Settings</h1><p class="muted">Personalise the look and behaviour of your portal.</p></div></div>
+        <form class="card form-card" id="settings-form">
+          <div class="field">
+            <label for="s-title">Portal title</label>
+            <input id="s-title" name="portalTitle" type="text" maxlength="60" required>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="s-accent">Accent colour</label>
+              <input id="s-accent" name="accentColor" type="color" class="color-input">
+            </div>
+            <div class="field">
+              <label for="s-theme">Theme</label>
+              <select id="s-theme" name="theme">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="auto">Follow system</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="s-unlock">Locked groups stay unlocked for (minutes)</label>
+            <input id="s-unlock" name="unlockMinutes" type="number" min="1" max="1440" required>
+          </div>
+          <label class="check"><input type="checkbox" name="requireLogin" id="s-require">Require login to view the portal</label>
+          <p class="hint muted">When off, anyone who can reach this server sees your unlocked groups. Locked groups always need their PIN/passcode.</p>
+          <div class="form-error" id="settings-error" role="alert"></div>
+          <button class="btn" type="submit">Save settings</button>
+        </form>
+      </section>
+
+      <!-- Account -->
+      <section class="pane" id="pane-account">
+        <div class="pane-head"><div><h1>Account</h1><p class="muted">Change the password used to sign in to this admin page.</p></div></div>
+        <form class="card form-card" id="password-form">
+          <input type="text" name="username" autocomplete="username" hidden>
+          <div class="field">
+            <label for="a-current">Current password</label>
+            <input id="a-current" name="currentPassword" type="password" autocomplete="current-password" required>
+          </div>
+          <div class="field">
+            <label for="a-new">New password</label>
+            <input id="a-new" name="newPassword" type="password" autocomplete="new-password" minlength="8" required>
+            <span class="hint">At least 8 characters.</span>
+          </div>
+          <div class="field">
+            <label for="a-confirm">Confirm new password</label>
+            <input id="a-confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required>
+          </div>
+          <div class="form-error" id="password-error" role="alert"></div>
+          <button class="btn" type="submit">Change password</button>
+        </form>
+      </section>
+
+      <!-- Database -->
+      <section class="pane" id="pane-database">
+        <div class="pane-head">
+          <div><h1>Database migrations</h1><p class="muted">Schema changes are tracked in the <code>schema_migrations</code> table and applied in order.</p></div>
+          <button class="btn" type="button" id="run-migrations"><span data-icon="refresh"></span>Run pending migrations</button>
+        </div>
+        <div class="card">
+          <div class="form-error" id="migrations-error" role="alert"></div>
+          <table class="table">
+            <thead><tr><th>Version</th><th>Name</th><th>Status</th><th>Applied</th><th>Duration</th><th></th></tr></thead>
+            <tbody id="migrations-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Group dialog -->
+  <dialog class="modal" id="group-dialog">
+    <form method="dialog" id="group-form">
+      <div class="modal-head"><h2 id="group-dialog-title">New group</h2><button class="icon-btn close" value="cancel" formnovalidate aria-label="Close"><span data-icon="close"></span></button></div>
+      <div class="field">
+        <label for="g-name">Name</label>
+        <input id="g-name" name="name" type="text" maxlength="100" required>
+      </div>
+      <label class="check"><input type="checkbox" name="locked" id="g-locked">Lock this group with a PIN or passcode</label>
+      <div id="g-lock-fields" hidden>
+        <div class="field-row">
+          <div class="field">
+            <label for="g-type">Lock type</label>
+            <select id="g-type" name="lockType">
+              <option value="pin">PIN (4-12 digits)</option>
+              <option value="passcode">Passcode</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="g-secret" id="g-secret-label">PIN</label>
+            <input id="g-secret" name="secret" type="password" autocomplete="new-password" maxlength="128">
+          </div>
+        </div>
+        <p class="hint muted" id="g-secret-hint"></p>
+      </div>
+      <div class="form-error" id="group-error" role="alert"></div>
+      <div class="modal-foot">
+        <button class="btn secondary" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn" value="save" id="group-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- App dialog -->
+  <dialog class="modal wide" id="app-dialog">
+    <form method="dialog" id="app-form">
+      <div class="modal-head"><h2 id="app-dialog-title">Add app</h2><button class="icon-btn close" value="cancel" formnovalidate aria-label="Close"><span data-icon="close"></span></button></div>
+      <div class="app-form-grid">
+        <div>
+          <div class="field">
+            <label for="ap-name">Name</label>
+            <input id="ap-name" name="name" type="text" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="ap-url">URL</label>
+            <input id="ap-url" name="url" type="url" maxlength="2048" placeholder="https://" required>
+          </div>
+          <div class="field">
+            <label for="ap-desc">Description <span class="muted">(optional)</span></label>
+            <input id="ap-desc" name="description" type="text" maxlength="255">
+          </div>
+          <div class="field">
+            <label for="ap-group">Group</label>
+            <select id="ap-group" name="groupId" required></select>
+          </div>
+          <label class="check"><input type="checkbox" name="requiresInternal" id="ap-internal">Requires internal network (shows a lock badge)</label>
+        </div>
+        <div class="icon-panel">
+          <span class="label">Icon</span>
+          <div class="icon-preview" id="ap-preview"></div>
+          <p class="hint muted" id="ap-icon-source"></p>
+          <div class="field">
+            <label for="ap-file">Upload icon</label>
+            <input id="ap-file" name="icon" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/vnd.microsoft.icon,image/svg+xml,.ico">
+          </div>
+          <div class="field">
+            <label for="ap-icon-url">…or icon URL</label>
+            <input id="ap-icon-url" name="iconUrl" type="url" maxlength="2048" placeholder="https://example.com/logo.png">
+          </div>
+          <div class="icon-actions">
+            <button class="btn secondary sm" type="button" id="ap-remove-icon">Remove custom icon</button>
+            <button class="btn secondary sm" type="button" id="ap-refetch"><span data-icon="refresh"></span>Re-fetch favicon</button>
+          </div>
+          <p class="hint muted">A custom icon always overrides the site's favicon.</p>
+        </div>
+      </div>
+      <div class="form-error" id="app-error" role="alert"></div>
+      <div class="modal-foot">
+        <button class="btn secondary" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn" value="save" id="app-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirm / SQL dialogs -->
+  <dialog class="modal" id="confirm-dialog">
+    <form method="dialog">
+      <div class="modal-head"><h2 id="confirm-title">Are you sure?</h2></div>
+      <p id="confirm-text" class="muted"></p>
+      <div class="modal-foot">
+        <button class="btn secondary" value="cancel">Cancel</button>
+        <button class="btn danger" value="ok">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal wide" id="sql-dialog">
+    <form method="dialog">
+      <div class="modal-head"><h2 id="sql-title">Migration</h2><button class="icon-btn close" value="cancel" aria-label="Close"><span data-icon="close"></span></button></div>
+      <pre class="sql" id="sql-body"></pre>
+    </form>
+  </dialog>
+</body>
+</html>

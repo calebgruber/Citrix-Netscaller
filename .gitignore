@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+coverage/
+portal-config.php
+public/config.php
+public/config-path.php
